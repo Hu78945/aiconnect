@@ -7,6 +7,7 @@ import type {
   ChatMessage, ChatResponse, ContentPart, FinishReason, JsonSchema, ResponseFormat, ToolCall, ToolChoice,
   ToolDefinition, Usage,
 } from '../types.ts';
+import { toolResultText } from '../toolResults.ts';
 import type { WalletRequestError } from '../walletProvider.ts';
 import type { EventWriter } from './eventStream.ts';
 import type { WalletAnswer } from './walletAnswer.ts';
@@ -114,7 +115,7 @@ function toolMessageText(parts: ContentPart[]): string {
   if (parts.some((part) => part.type === 'file')) {
     throw unsupported('files inside tool results');
   }
-  return textOf(parts);
+  return toolResultText(parts);
 }
 
 function assistantMessage(message: WireMessage, names: Map<string, string>): ChatMessage {

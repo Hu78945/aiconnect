@@ -78,3 +78,37 @@ test('MCP servers are refused with a 400, where the model answered without their
     { role: 'user', content: 'Weather in Paris?' },
   ]);
 });
+
+test('an output format other than json_schema is refused with a 400, as Anthropic refuses it', () => {
+  const schema = { type: 'object', properties: { city: { type: 'string' } } };
+  const formatOf = (extra: Record<string, unknown>) => (
+    read({ messages: QUESTION, ...extra }).request.options?.responseFormat
+  );
+  for (const format of [{ output_config: { format: { type: 'text' } } }, { output_format: { type: 'text' } }]) {
+    assert.throws(() => formatOf(format), { status: 400, message: 'AI Wallet does not take the text output format' });
+  }
+  assert.equal(formatOf({ output_config: { format: null } }), undefined);
+  assert.deepEqual(formatOf({ output_config: { format: { type: 'json_schema', schema } } }), { type: 'json', schema });
+  assert.deepEqual(formatOf({ output_format: { type: 'json_schema', schema } }), { type: 'json', schema });
+});
+
+test('a tool result\'s text blocks reach the model a block to a line, as the SDK\'s own tool loop gives them', () => {
+  const result = (block: Record<string, unknown>) => {
+    const answer = { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', ...block }] };
+    return read({ messages: [...QUESTION, COVER_CALL, answer] }).request.messages.at(-1);
+  };
+  const blocks = [{ type: 'text', text: 'open orders: 42' }, { type: 'text', text: 'closed orders: 17' }];
+  assert.deepEqual(result({ content: blocks }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover', content: 'open orders: 42\nclosed orders: 17',
+  });
+  assert.deepEqual(result({ content: blocks, is_error: true }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover', content: 'Tool error: open orders: 42\nclosed orders: 17',
+  });
+  assert.deepEqual(result({ content: [blocks[0], IMAGE, blocks[1]], is_error: true }), {
+    role: 'tool', toolCallId: 'c1', name: 'cover',
+    content: [
+      { type: 'text', text: 'Tool error: open orders: 42\nclosed orders: 17' },
+      { type: 'image', url: 'data:image/png;base64,iVBO' },
+    ],
+  });
+});

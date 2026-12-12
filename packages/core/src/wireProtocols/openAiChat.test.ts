@@ -78,3 +78,20 @@ test('a web search and functions outside tools are refused with a 400, where the
   const read = openAiChat.read({ messages: question, functions: [], web_search_options: null }, URL_CHAT).request;
   assert.equal(read.tools, undefined);
 });
+
+test('a tool message\'s text parts reach the model a part to a line, so `42` and `17` do not read as `4217`', () => {
+  const call = { id: 'call_1', type: 'function', function: { name: 'search', arguments: '{}' } };
+  const messages = [
+    { role: 'user', content: 'How many orders?' },
+    { role: 'assistant', content: null, tool_calls: [call] },
+    {
+      role: 'tool',
+      tool_call_id: 'call_1',
+      content: [{ type: 'text', text: 'open orders: 42' }, { type: 'text', text: 'closed orders: 17' }],
+    },
+  ];
+  const read = openAiChat.read({ messages, tools: TOOLS }, URL_CHAT).request;
+  assert.deepEqual(read.messages[2], {
+    role: 'tool', toolCallId: 'call_1', name: 'search', content: 'open orders: 42\nclosed orders: 17',
+  });
+});
